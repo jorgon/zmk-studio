@@ -6,6 +6,7 @@ import {
 } from "@zmkfirmware/zmk-studio-ts-client/behaviors";
 import { BehaviorBinding } from "@zmkfirmware/zmk-studio-ts-client/keymap";
 import { BehaviorParametersPicker } from "./BehaviorParametersPicker";
+import { ColorPicker } from "./ColorPicker";
 import { validateValue } from "./parameters";
 
 export interface BehaviorBindingPickerProps {
@@ -13,6 +14,8 @@ export interface BehaviorBindingPickerProps {
   behaviors: GetBehaviorDetailsResponse[];
   layers: { id: number; name: string }[];
   onBindingChanged: (binding: BehaviorBinding) => void;
+  keyColor?: string;
+  onKeyColorChanged?: (color: string) => void;
 }
 
 function validateBinding(
@@ -44,10 +47,13 @@ export const BehaviorBindingPicker = ({
   layers,
   behaviors,
   onBindingChanged,
+  keyColor,
+  onKeyColorChanged,
 }: BehaviorBindingPickerProps) => {
   const [behaviorId, setBehaviorId] = useState(binding.behaviorId);
   const [param1, setParam1] = useState<number | undefined>(binding.param1);
   const [param2, setParam2] = useState<number | undefined>(binding.param2);
+  const [selectedColor, setSelectedColor] = useState(keyColor || "#000000");
 
   const metadata = useMemo(
     () => behaviors.find((b) => b.id == behaviorId)?.metadata,
@@ -98,6 +104,17 @@ export const BehaviorBindingPicker = ({
     setParam2(binding.param2);
   }, [binding]);
 
+  useEffect(() => {
+    if (keyColor) {
+      setSelectedColor(keyColor);
+    }
+  }, [keyColor]);
+
+  const handleColorChanged = (color: string) => {
+    setSelectedColor(color);
+    onKeyColorChanged?.(color);
+  };
+
   return (
     <div className="flex flex-col gap-2">
       <div>
@@ -126,6 +143,13 @@ export const BehaviorBindingPicker = ({
           layers={layers}
           onParam1Changed={setParam1}
           onParam2Changed={setParam2}
+        />
+      )}
+      {onKeyColorChanged && (
+        <ColorPicker
+          selectedColor={selectedColor}
+          onColorChanged={handleColorChanged}
+          label="Key Color"
         />
       )}
     </div>

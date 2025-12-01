@@ -20,6 +20,7 @@ export interface KeymapProps {
   selectedLayerIndex: number;
   selectedKeyPosition: number | undefined;
   onKeyPositionClicked: (keyPosition: number) => void;
+  keyColors?: Record<string, string>;
 }
 
 export const Keymap = ({
@@ -30,26 +31,31 @@ export const Keymap = ({
   selectedLayerIndex,
   selectedKeyPosition,
   onKeyPositionClicked,
+  keyColors = {},
 }: KeymapProps) => {
   if (!keymap.layers[selectedLayerIndex]) {
     return <></>;
   }
 
   const positions = layout.keys.map((k, i) => {
+    const keyId = `${keymap.layers[selectedLayerIndex].id}-${i}`;
+    const keyColor = keyColors[keyId];
+    
     if (i >= keymap.layers[selectedLayerIndex].bindings.length) {
       return {
-        id: `${keymap.layers[selectedLayerIndex].id}-${i}`,
+        id: keyId,
         header: "Unknown",
         x: k.x / 100.0,
         y: k.y / 100.0,
         width: k.width / 100,
         height: k.height / 100.0,
+        color: keyColor,
         children: <span></span>,
       };
     }
 
     return {
-      id: `${keymap.layers[selectedLayerIndex].id}-${i}`,
+      id: keyId,
       header:
         behaviors[keymap.layers[selectedLayerIndex].bindings[i].behaviorId]
           ?.displayName || "Unknown",
@@ -60,6 +66,7 @@ export const Keymap = ({
       r: (k.r || 0) / 100.0,
       rx: (k.rx || 0) / 100.0,
       ry: (k.ry || 0) / 100.0,
+      color: keyColor,
       children: (
         <HidUsageLabel
           hid_usage={keymap.layers[selectedLayerIndex].bindings[i].param1}

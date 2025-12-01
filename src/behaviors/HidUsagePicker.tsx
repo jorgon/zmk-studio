@@ -17,7 +17,7 @@ import {
   hid_usage_from_page_and_id,
   hid_usage_page_get_ids,
 } from "../hid-usages";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef, useState, useEffect } from "react";
 import { ChevronDown } from "lucide-react";
 
 export interface HidUsagePage {
@@ -115,6 +115,9 @@ export const HidUsagePicker = ({
   usagePages,
   onValueChanged,
 }: HidUsagePickerProps) => {
+  const inputRef = useRef<any>(null);
+  const [inputValue, setInputValue] = useState('');
+  
   const mods = useMemo(() => {
     let flags = value ? value >> 24 : 0;
 
@@ -133,6 +136,39 @@ export const HidUsagePicker = ({
     },
     [onValueChanged, mods]
   );
+
+  const handleInputChange = useCallback((value: string) => {
+    setInputValue(value);
+    // When input becomes empty, maintain focus
+    if (value === '') {
+      setTimeout(() => {
+        inputRef.current?.focus();
+      }, 0);
+    }
+  }, []);
+
+  // Sync input value when external value changes (e.g., when clicking a key in the diagram)
+  useEffect(() => {
+    if (value) {
+      // Find the display name for the selected value
+      const selectedKey = mask_mods(value);
+      // Try to find the corresponding display name from the usage pages
+      let displayName = '';
+      for (const page of usagePages) {
+        const info = hid_usage_page_get_ids(page.id);
+        if (info?.UsageIds) {
+          const usage = info.UsageIds.find(u => hid_usage_from_page_and_id(page.id, u.Id) === selectedKey);
+          if (usage) {
+            displayName = usage.Name;
+            break;
+          }
+        }
+      }
+      setInputValue(displayName);
+    } else {
+      setInputValue('');
+    }
+  }, [value, usagePages]);
 
   const modifiersChanged = useCallback(
     (m: string[]) => {
@@ -153,10 +189,37 @@ export const HidUsagePicker = ({
       <ComboBox
         selectedKey={value ? mask_mods(value) : null}
         onSelectionChange={selectionChanged}
+        onInputChange={handleInputChange}
+        inputValue={inputValue}
         aria-labelledby="hid-usage-picker"
+        allowsCustomValue={false}
+        onKeyDown={(e) => {
+          // Aggressively prevent focus loss on backspace
+          if (e.key === 'Backspace') {
+            const input = inputRef.current;
+            if (input && input.value.length <= 1) {
+              e.preventDefault();
+              e.stopPropagation();
+              
+              // Clear the value manually
+              if (input.value.length === 1) {
+                setInputValue('');
+                onValueChanged(undefined);
+              }
+              
+              // Force focus to stay
+              setTimeout(() => {
+                input.focus();
+              }, 0);
+            }
+          }
+        }}
       >
         <div className="flex">
-          <Input className="p-1 rounded-l" />
+          <Input
+            ref={inputRef}
+            className="p-1 rounded-l"
+          />
           <Button className="rounded-r bg-primary text-primary-content w-8 h-8 flex justify-center items-center">
             <ChevronDown className="size-4" />
           </Button>

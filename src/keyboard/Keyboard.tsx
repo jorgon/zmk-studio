@@ -182,6 +182,7 @@ export default function Keyboard() {
   const [selectedKeyPosition, setSelectedKeyPosition] = useState<
     number | undefined
   >(undefined);
+  const [keyColors, setKeyColors] = useState<Record<string, string>>({});
   const behaviors = useBehaviors();
 
   const conn = useContext(ConnectionContext);
@@ -292,6 +293,42 @@ export default function Keyboard() {
     [conn, keymap, undoRedo, selectedLayerIndex, selectedKeyPosition]
   );
 
+  let doUpdateKeyColor = useCallback(
+    (color: string) => {
+      if (!keymap || selectedKeyPosition === undefined) {
+        console.error(
+          "Can't update key color without a selected key position and loaded keymap"
+        );
+        return;
+      }
+
+      const layer = selectedLayerIndex;
+      const keyId = `${keymap.layers[layer].id}-${selectedKeyPosition}`;
+      const oldColor = keyColors[keyId];
+      
+      undoRedo?.(async () => {
+        setKeyColors(
+          produce((draft: Record<string, string>) => {
+            draft[keyId] = color;
+          })
+        );
+
+        return async () => {
+          setKeyColors(
+            produce((draft: Record<string, string>) => {
+              if (oldColor) {
+                draft[keyId] = oldColor;
+              } else {
+                delete draft[keyId];
+              }
+            })
+          );
+        };
+      });
+    },
+    [undoRedo, keymap, selectedLayerIndex, selectedKeyPosition, keyColors]
+  );
+
   let selectedBinding = useMemo(() => {
     if (keymap == null || selectedKeyPosition == null || !keymap.layers[selectedLayerIndex]) {
       return null;
@@ -299,6 +336,15 @@ export default function Keyboard() {
 
     return keymap.layers[selectedLayerIndex].bindings[selectedKeyPosition];
   }, [keymap, selectedLayerIndex, selectedKeyPosition]);
+
+  let selectedKeyColor = useMemo(() => {
+    if (keymap == null || selectedKeyPosition == null || !keymap.layers[selectedLayerIndex]) {
+      return undefined;
+    }
+
+    const keyId = `${keymap.layers[selectedLayerIndex].id}-${selectedKeyPosition}`;
+    return keyColors[keyId];
+  }, [keymap, selectedLayerIndex, selectedKeyPosition, keyColors]);
 
   const moveLayer = useCallback(
     (start: number, end: number) => {
@@ -539,6 +585,7 @@ export default function Keyboard() {
             selectedLayerIndex={selectedLayerIndex}
             selectedKeyPosition={selectedKeyPosition}
             onKeyPositionClicked={setSelectedKeyPosition}
+            keyColors={keyColors}
           />
           <select
             className="absolute top-2 right-2 h-8 rounded px-2"
@@ -569,6 +616,8 @@ export default function Keyboard() {
               name: name || li.toLocaleString(),
             }))}
             onBindingChanged={doUpdateBinding}
+            keyColor={selectedKeyColor}
+            onKeyColorChanged={doUpdateKeyColor}
           />
         </div>
       )}
