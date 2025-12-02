@@ -158,7 +158,11 @@ function useLayouts(): [
   ];
 }
 
-export default function Keyboard() {
+interface KeyboardProps {
+  keymapRefreshTrigger?: number;
+}
+
+export default function Keyboard({ keymapRefreshTrigger }: KeyboardProps) {
   const [
     layouts,
     _setLayouts,
@@ -171,7 +175,8 @@ export default function Keyboard() {
       console.log("Got the keymap!");
       return keymap?.keymap?.getKeymap;
     },
-    true
+    true,
+    [keymapRefreshTrigger]
   );
 
   const [keymapScale, setKeymapScale] = useLocalStorageState<LayoutZoom>("keymapScale", "auto", {

@@ -10,7 +10,8 @@ import { LockState } from "@zmkfirmware/zmk-studio-ts-client/core";
 export function useConnectedDeviceData<T>(
   req: Omit<Request, "requestId">,
   response_mapper: (resp: RequestResponse) => T | undefined,
-  requireUnlock?: boolean
+  requireUnlock?: boolean,
+  additionalDeps?: React.DependencyList
 ): [T | undefined, React.Dispatch<SetStateAction<T | undefined>>] {
   let connection = useContext(ConnectionContext);
   let lockState = useContext(LockStateContext);
@@ -48,8 +49,8 @@ export function useConnectedDeviceData<T>(
       };
     },
     requireUnlock
-      ? [connection, requireUnlock, lockState]
-      : [connection, requireUnlock]
+      ? [connection, requireUnlock, lockState, ...(additionalDeps || [])]
+      : [connection, requireUnlock, ...(additionalDeps || [])]
   );
 
   return [data, setData];

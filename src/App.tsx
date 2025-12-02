@@ -169,6 +169,7 @@ function App() {
   const [showAbout, setShowAbout] = useState(false);
   const [showLicenseNotice, setShowLicenseNotice] = useState(false);
   const [connectionAbort, setConnectionAbort] = useState(new AbortController());
+  const [keymapRefreshTrigger, setKeymapRefreshTrigger] = useState(0);
 
   const [lockState, setLockState] = useState<LockState>(
     LockState.ZMK_STUDIO_CORE_LOCK_STATE_LOCKED
@@ -341,21 +342,19 @@ function App() {
         }
       }
 
-      // Reset the undo/redo state and refresh the connection
+      // Reset the undo/redo state
       reset();
       
-      // Force a connection refresh to update the GUI
-      setConn({ conn: null });
-      setTimeout(() => {
-        setConn({ conn: conn.conn });
-      }, 100);
+      // Trigger a refresh by incrementing the refresh trigger
+      // This will be used as a dependency in useConnectedDeviceData hooks
+      setKeymapRefreshTrigger(prev => prev + 1);
       
       console.log('Keymap imported successfully');
     } catch (error) {
       console.error('Import failed:', error);
       throw error;
     }
-  }, [conn, reset]);
+  }, [conn, reset, setConn]);
 
   const onConnect = useCallback(
     (t: RpcTransport) => {
@@ -394,7 +393,7 @@ function App() {
               onResetSettings={resetSettings}
               onImport={importKeymap}
             />
-            <Keyboard />
+            <Keyboard keymapRefreshTrigger={keymapRefreshTrigger} />
             <AppFooter
               onShowAbout={() => setShowAbout(true)}
               onShowLicenseNotice={() => setShowLicenseNotice(true)}
