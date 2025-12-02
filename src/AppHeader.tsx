@@ -12,9 +12,10 @@ import { useModalRef } from "./misc/useModalRef";
 import { LockStateContext } from "./rpc/LockStateContext";
 import { LockState } from "@zmkfirmware/zmk-studio-ts-client/core";
 import { ConnectionContext } from "./rpc/ConnectionContext";
-import { ChevronDown, Undo2, Redo2, Save, Trash2 } from "lucide-react";
+import { ChevronDown, Undo2, Redo2, Save, Trash2, Download } from "lucide-react";
 import { Tooltip } from "./misc/Tooltip";
 import { GenericModal } from "./GenericModal";
+import { ExportModal } from "./keyboard/ExportModal";
 
 export interface AppHeaderProps {
   connectedDeviceLabel?: string;
@@ -40,6 +41,7 @@ export const AppHeader = ({
   onResetSettings,
 }: AppHeaderProps) => {
   const [showSettingsReset, setShowSettingsReset] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
 
   const lockState = useContext(LockStateContext);
   const connectionState = useContext(ConnectionContext);
@@ -55,10 +57,80 @@ export const AppHeader = ({
   }, [lockState, showSettingsReset]);
 
   const showSettingsRef = useModalRef(showSettingsReset);
+  const showExportModalRef = useModalRef(showExportModal);
   const [unsaved, setUnsaved] = useConnectedDeviceData<boolean>(
     { keymap: { checkUnsavedChanges: true } },
     (r) => r.keymap?.checkUnsavedChanges
   );
+
+  // Get keymap data for export
+  const [keymap, setKeymap] = useConnectedDeviceData<any>(
+    { keymap: { getKeymap: true } },
+    (keymap) => {
+      return keymap?.keymap?.getKeymap;
+    },
+    true
+  );
+
+  const [layouts, setLayouts] = useConnectedDeviceData<any>(
+    { keymap: { getPhysicalLayouts: true } },
+    (response) => response?.keymap?.getPhysicalLayouts?.layouts,
+    true
+  );
+
+  const [selectedLayoutIndex, setSelectedLayoutIndex] = useState(0);
+  const [behaviors, setBehaviors] = useState<Record<number, any>>({});
+
+  useEffect(() => {
+    if (
+      !connectionState.conn ||
+      lockState != LockState.ZMK_STUDIO_CORE_LOCK_STATE_UNLOCKED
+    ) {
+      setBehaviors({});
+      return;
+    }
+
+    async function fetchBehaviors() {
+      setBehaviors({});
+
+      if (!connectionState.conn) {
+        return;
+      }
+
+      try {
+        // Import the call_rpc function
+        const { call_rpc } = await import("./rpc/logging");
+        
+        // Get list of all behaviors
+        const get_behaviors = {
+          behaviors: { listAllBehaviors: true },
+          requestId: 0,
+        };
+
+        const behavior_list = await call_rpc(connectionState.conn, get_behaviors);
+        const behavior_map: Record<number, any> = {};
+        
+        for (let behaviorId of behavior_list.behaviors?.listAllBehaviors?.behaviors || []) {
+          const details_req = {
+            behaviors: { getBehaviorDetails: { behaviorId } },
+            requestId: 0,
+          };
+          const behavior_details = await call_rpc(connectionState.conn, details_req);
+          const dets = behavior_details?.behaviors?.getBehaviorDetails;
+
+          if (dets) {
+            behavior_map[dets.id] = dets;
+          }
+        }
+
+        setBehaviors(behavior_map);
+      } catch (error) {
+        console.error('Failed to fetch behaviors:', error);
+      }
+    }
+
+    fetchBehaviors();
+  }, [connectionState, lockState]);
 
   useSub("rpc_notification.keymap.unsavedChangesStatusChanged", (unsaved) =>
     setUnsaved(unsaved)
@@ -123,6 +195,16 @@ export const AppHeader = ({
         </Popover>
       </MenuTrigger>
       <div className="flex justify-end gap-1 px-2">
+        {keymap && (
+          <Tooltip label="Export Keymap">
+            <Button
+              className="flex items-center justify-center p-1.5 rounded enabled:hover:bg-base-300 disabled:opacity-50"
+              onPress={() => setShowExportModal(true)}
+            >
+              <Download className="inline-block w-4 mx-1" aria-label="Export" />
+            </Button>
+          </Tooltip>
+        )}
         {onUndo && (
           <Tooltip label="Undo">
             <Button
@@ -165,6 +247,18 @@ export const AppHeader = ({
           </Button>
         </Tooltip>
       </div>
+      
+      {/* Export Modal */}
+      {keymap && (
+        <ExportModal
+          open={showExportModal}
+          onClose={() => setShowExportModal(false)}
+          keymap={keymap}
+          layouts={layouts}
+          selectedLayoutIndex={selectedLayoutIndex}
+          behaviors={behaviors}
+        />
+      )}
     </header>
   );
 };
