@@ -12,10 +12,11 @@ import { useModalRef } from "./misc/useModalRef";
 import { LockStateContext } from "./rpc/LockStateContext";
 import { LockState } from "@zmkfirmware/zmk-studio-ts-client/core";
 import { ConnectionContext } from "./rpc/ConnectionContext";
-import { ChevronDown, Undo2, Redo2, Save, Trash2, Download } from "lucide-react";
+import { ChevronDown, Undo2, Redo2, Save, Trash2, Download, Upload } from "lucide-react";
 import { Tooltip } from "./misc/Tooltip";
 import { GenericModal } from "./GenericModal";
-import { ExportModal } from "./keyboard/ExportModal";
+import { simpleExportKeymap } from "./keyboard/simpleExport";
+import { importKeymapWithDialog, extractKeymapFromImport } from "./keyboard/simpleImport";
 
 export interface AppHeaderProps {
   connectedDeviceLabel?: string;
@@ -25,6 +26,7 @@ export interface AppHeaderProps {
   onRedo?: () => Promise<void>;
   onResetSettings?: () => void | Promise<void>;
   onDisconnect?: () => void | Promise<void>;
+  onImport?: (keymap: any) => void | Promise<void>;
   canUndo?: boolean;
   canRedo?: boolean;
 }
@@ -39,9 +41,9 @@ export const AppHeader = ({
   onDiscard,
   onDisconnect,
   onResetSettings,
+  onImport,
 }: AppHeaderProps) => {
   const [showSettingsReset, setShowSettingsReset] = useState(false);
-  const [showExportModal, setShowExportModal] = useState(false);
 
   const lockState = useContext(LockStateContext);
   const connectionState = useContext(ConnectionContext);
@@ -57,14 +59,13 @@ export const AppHeader = ({
   }, [lockState, showSettingsReset]);
 
   const showSettingsRef = useModalRef(showSettingsReset);
-  const showExportModalRef = useModalRef(showExportModal);
   const [unsaved, setUnsaved] = useConnectedDeviceData<boolean>(
     { keymap: { checkUnsavedChanges: true } },
     (r) => r.keymap?.checkUnsavedChanges
   );
 
   // Get keymap data for export
-  const [keymap, setKeymap] = useConnectedDeviceData<any>(
+  const [keymap] = useConnectedDeviceData<any>(
     { keymap: { getKeymap: true } },
     (keymap) => {
       return keymap?.keymap?.getKeymap;
@@ -72,13 +73,13 @@ export const AppHeader = ({
     true
   );
 
-  const [layouts, setLayouts] = useConnectedDeviceData<any>(
+  const [layouts] = useConnectedDeviceData<any>(
     { keymap: { getPhysicalLayouts: true } },
     (response) => response?.keymap?.getPhysicalLayouts?.layouts,
     true
   );
 
-  const [selectedLayoutIndex, setSelectedLayoutIndex] = useState(0);
+  const selectedLayoutIndex = 0;
   const [behaviors, setBehaviors] = useState<Record<number, any>>({});
 
   useEffect(() => {
@@ -135,6 +136,41 @@ export const AppHeader = ({
   useSub("rpc_notification.keymap.unsavedChangesStatusChanged", (unsaved) =>
     setUnsaved(unsaved)
   );
+
+  const handleSimpleExport = async () => {
+    if (!keymap) return;
+    
+    try {
+      await simpleExportKeymap(
+        keymap,
+        layouts,
+        selectedLayoutIndex,
+        behaviors,
+        "zmk-keymap"
+      );
+    } catch (error) {
+      console.error('Export failed:', error);
+      // You could add a toast notification here if you have one
+    }
+  };
+
+  const handleSimpleImport = async () => {
+    try {
+      const importData = await importKeymapWithDialog();
+      const extractedKeymap = extractKeymapFromImport(importData);
+      
+      // Call the import callback if provided
+      if (onImport) {
+        await onImport(extractedKeymap);
+      }
+      
+      console.log('Keymap imported successfully:', importData.metadata.name);
+      // You could add a success toast notification here if you have one
+    } catch (error) {
+      console.error('Import failed:', error);
+      // You could add an error toast notification here if you have one
+    }
+  };
 
   return (
     <header className="top-0 left-0 right-0 grid grid-cols-[1fr_auto_1fr] items-center justify-between h-10 max-w-full">
@@ -196,14 +232,24 @@ export const AppHeader = ({
       </MenuTrigger>
       <div className="flex justify-end gap-1 px-2">
         {keymap && (
-          <Tooltip label="Export Keymap">
-            <Button
-              className="flex items-center justify-center p-1.5 rounded enabled:hover:bg-base-300 disabled:opacity-50"
-              onPress={() => setShowExportModal(true)}
-            >
-              <Download className="inline-block w-4 mx-1" aria-label="Export" />
-            </Button>
-          </Tooltip>
+          <>
+            <Tooltip label="Import Keymap">
+              <Button
+                className="flex items-center justify-center p-1.5 rounded enabled:hover:bg-base-300 disabled:opacity-50"
+                onPress={handleSimpleImport}
+              >
+                <Upload className="inline-block w-4 mx-1" aria-label="Import" />
+              </Button>
+            </Tooltip>
+            <Tooltip label="Export Keymap">
+              <Button
+                className="flex items-center justify-center p-1.5 rounded enabled:hover:bg-base-300 disabled:opacity-50"
+                onPress={handleSimpleExport}
+              >
+                <Download className="inline-block w-4 mx-1" aria-label="Export" />
+              </Button>
+            </Tooltip>
+          </>
         )}
         {onUndo && (
           <Tooltip label="Undo">
@@ -248,17 +294,6 @@ export const AppHeader = ({
         </Tooltip>
       </div>
       
-      {/* Export Modal */}
-      {keymap && (
-        <ExportModal
-          open={showExportModal}
-          onClose={() => setShowExportModal(false)}
-          keymap={keymap}
-          layouts={layouts}
-          selectedLayoutIndex={selectedLayoutIndex}
-          behaviors={behaviors}
-        />
-      )}
     </header>
   );
 };

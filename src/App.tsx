@@ -271,6 +271,92 @@ function App() {
     doDisconnect();
   }, [conn]);
 
+  const importKeymap = useCallback(async (keymapData: any) => {
+    if (!conn.conn) {
+      console.error('No connection available for import');
+      return;
+    }
+
+    try {
+      // First, clear existing layers by removing all layers except the first one
+      const currentKeymapResp = await call_rpc(conn.conn, {
+        keymap: { getKeymap: true },
+      });
+
+      if (currentKeymapResp.keymap?.getKeymap?.layers) {
+        const currentLayers = currentKeymapResp.keymap.getKeymap.layers;
+        
+        // Remove all existing layers except the first one
+        for (let i = currentLayers.length - 1; i > 0; i--) {
+          await call_rpc(conn.conn, {
+            keymap: { removeLayer: { layerIndex: i } },
+          });
+        }
+      }
+
+      // Import the new keymap layer by layer
+      for (let layerIndex = 0; layerIndex < keymapData.layers.length; layerIndex++) {
+        const layer = keymapData.layers[layerIndex];
+        
+        // Add new layer if needed (skip first layer as it already exists)
+        if (layerIndex > 0) {
+          const addLayerResp = await call_rpc(conn.conn, {
+            keymap: { addLayer: {} },
+          });
+          
+          if (!addLayerResp.keymap?.addLayer?.ok) {
+            throw new Error(`Failed to add layer ${layerIndex}: ${addLayerResp.keymap?.addLayer?.err}`);
+          }
+        }
+
+        // Set layer properties
+        if (layer.name) {
+          await call_rpc(conn.conn, {
+            keymap: {
+              setLayerProps: {
+                layerId: layer.id,
+                name: layer.name
+              }
+            },
+          });
+        }
+
+        // Set bindings for this layer
+        for (let keyPosition = 0; keyPosition < layer.bindings.length; keyPosition++) {
+          const binding = layer.bindings[keyPosition];
+          
+          await call_rpc(conn.conn, {
+            keymap: {
+              setLayerBinding: {
+                layerId: layer.id,
+                keyPosition,
+                binding: {
+                  behaviorId: binding.behaviorId,
+                  param1: binding.param1,
+                  param2: binding.param2,
+                },
+              },
+            },
+          });
+        }
+      }
+
+      // Reset the undo/redo state and refresh the connection
+      reset();
+      
+      // Force a connection refresh to update the GUI
+      setConn({ conn: null });
+      setTimeout(() => {
+        setConn({ conn: conn.conn });
+      }, 100);
+      
+      console.log('Keymap imported successfully');
+    } catch (error) {
+      console.error('Import failed:', error);
+      throw error;
+    }
+  }, [conn, reset]);
+
   const onConnect = useCallback(
     (t: RpcTransport) => {
       const ac = new AbortController();
@@ -306,6 +392,7 @@ function App() {
               onDiscard={discard}
               onDisconnect={disconnect}
               onResetSettings={resetSettings}
+              onImport={importKeymap}
             />
             <Keyboard />
             <AppFooter
