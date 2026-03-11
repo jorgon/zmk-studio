@@ -14,15 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: "macos-latest"
-            name: macos
-            args: "--target universal-apple-darwin"
-          - platform: "ubuntu-24.04"
-            name: linux
-            args: ""
-          - platform: "ubuntu-24.04-arm"
-            name: linux-arm64
-            args: ""
+          
           - platform: "windows-latest"
             name: windows
             args: ""
